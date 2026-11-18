@@ -1,0 +1,49 @@
+services:
+  backend:
+    build:
+      context: ./backend
+    container_name: chronoflow-backend
+    env_file: backend/.env
+    environment:
+      - CHRONOFLOW_DB_PATH=/data/chronoflow.db
+      - PORT=8793
+    ports:
+      - "127.0.0.1:8793:8793"
+    volumes:
+      - chronoflow-data:/data
+    restart: unless-stopped
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 512m
+    cpus: 1.0
+    networks:
+      - default
+      - am-hostels-edge
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: ${CHRONOFLOW_PUBLIC_API_URL:-http://localhost:8793}
+    container_name: chronoflow-frontend
+    ports:
+      - "127.0.0.1:3183:80"
+    restart: unless-stopped
+    # nginx's own entrypoint needs CAP_CHOWN at startup to prepare its cache
+    # dirs as root before dropping to the nginx user; cap_drop: ALL breaks it.
+    mem_limit: 128m
+    cpus: 0.5
+    networks:
+      - default
+      - am-hostels-edge
+
+volumes:
+  chronoflow-data:
+
+networks:
+  am-hostels-edge:
+    external: true
