@@ -11,13 +11,21 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-app.get('/health', (_req, res) => res.json({ ok: true }));
+// Cloudflare Tunnel's path-prefix ingress rule forwards the full original
+// path (it doesn't strip the matched prefix), so in production this needs
+// to be set to whatever prefix the tunnel route uses, e.g. /timelog/api.
+const basePath = process.env.BASE_PATH || '';
+const router = express.Router();
 
-app.use('/api/auth', authRouter);
-app.use('/api/entities/TimeEntry', timeEntriesRouter);
-app.use('/api/entities/TimeUpdateRequest', timeUpdateRequestsRouter);
-app.use('/api/entities/User', usersRouter);
-app.use('/api/entities/Settings', settingsRouter);
+router.get('/health', (_req, res) => res.json({ ok: true }));
+
+router.use('/api/auth', authRouter);
+router.use('/api/entities/TimeEntry', timeEntriesRouter);
+router.use('/api/entities/TimeUpdateRequest', timeUpdateRequestsRouter);
+router.use('/api/entities/User', usersRouter);
+router.use('/api/entities/Settings', settingsRouter);
+
+app.use(basePath, router);
 
 app.use((err, _req, res, _next) => {
   console.error(err);
