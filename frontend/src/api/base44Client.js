@@ -23,10 +23,10 @@ export const base44 = {
     },
     logout: (redirectUrl) => {
       setToken(null);
-      if (redirectUrl) window.location.href = '/login';
+      if (redirectUrl) window.location.href = `${import.meta.env.BASE_URL}login`;
     },
     redirectToLogin: () => {
-      window.location.href = '/login';
+      window.location.href = `${import.meta.env.BASE_URL}login`;
     },
   },
   entities: {
