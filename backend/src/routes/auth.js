@@ -1,10 +1,54 @@
 import { Router } from 'express';
 import bcrypt from 'bcrypt';
+import { OAuth2Client } from 'google-auth-library';
 import { db } from '../db/index.js';
 import { signToken } from '../auth/tokens.js';
 import { requireAuth } from '../middleware/auth.js';
 
 export const authRouter = Router();
+
+const googleClient = new OAuth2Client(
+  process.env.GOOGLE_CLIENT_ID,
+  process.env.GOOGLE_CLIENT_SECRET,
+  process.env.GOOGLE_REDIRECT_URI
+);
+const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
+
+// Replaces the password check in /login: Google verifies who the person is,
+// we only decide whether that email is one of our known employees.
+authRouter.get('/google/start', (_req, res) => {
+  const url = googleClient.generateAuthUrl({
+    scope: ['openid', 'email', 'profile'],
+    prompt: 'select_account',
+  });
+  res.redirect(url);
+});
+
+authRouter.get('/google/callback', async (req, res) => {
+  const { code } = req.query;
+  if (!code) {
+    return res.redirect(`${FRONTEND_URL}/login?error=auth_failed`);
+  }
+  try {
+    const { tokens } = await googleClient.getToken(code);
+    const ticket = await googleClient.verifyIdToken({
+      idToken: tokens.id_token,
+      audience: process.env.GOOGLE_CLIENT_ID,
+    });
+    const payload = ticket.getPayload();
+    const email = (payload.email || '').toLowerCase();
+
+    const user = db.prepare('SELECT * FROM users WHERE email = ? AND status = ?').get(email, 'active');
+    if (!user) {
+      return res.redirect(`${FRONTEND_URL}/login?error=not_registered`);
+    }
+    const token = signToken(user);
+    res.redirect(`${FRONTEND_URL}/login?token=${token}`);
+  } catch (err) {
+    console.error('Google OAuth callback failed:', err.message);
+    res.redirect(`${FRONTEND_URL}/login?error=auth_failed`);
+  }
+});
 
 authRouter.post('/login', (req, res) => {
   const { email, password } = req.body || {};
